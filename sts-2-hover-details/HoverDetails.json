@@ -1,0 +1,12 @@
+{
+  "id": "HoverDetails",
+  "name": "Hover Details",
+  "author": "James",
+  "description": "While aiming a card or potion that applies Weak at an enemy, shows how much of the enemy's intended attack damage the Weak would prevent.",
+  "version": "1.0.0",
+  "min_game_version": "0.111.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}
