@@ -1,0 +1,12 @@
+{
+  "id": "VisibleEraser",
+  "name": "Visible Eraser",
+  "author": "James",
+  "description": "Shows a circle around the cursor while erasing map drawings, so you can see what will be erased. Also doubles the eraser size.",
+  "version": "1.0.0",
+  "min_game_version": "0.111.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}
