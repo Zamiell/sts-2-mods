@@ -38,6 +38,8 @@ internal sealed class EraserPreview
             ZIndex = 1,
             Visible = false,
         };
+        // Godot culls a Control's drawing to its own rect, so a zero-size overlay would never be seen.
+        _overlay.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
         _overlay.Draw += OnDraw;
         _overlay.TreeEntered += OnTreeEntered;
         _overlay.TreeExiting += OnTreeExiting;
