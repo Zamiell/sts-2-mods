@@ -7,7 +7,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../TaintedDescriptionPatch.cs" Link="TaintedDescriptionPatch.cs" />
+    <Compile Include="../../DescriptionPatch.cs" Link="DescriptionPatch.cs" />
     <Reference Include="0Harmony" HintPath="$(GameDataDir)/0Harmony.dll" />
   </ItemGroup>
 </Project>
