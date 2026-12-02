@@ -27,10 +27,10 @@ var game = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(gameDat
 var target = game.GetType("MegaCrit.Sts2.Core.Nodes.HoverTips.NHoverTipSet", throwOnError: true)!
     .GetMethods(BindingFlags.Public | BindingFlags.Static)
     .Single(method => method.Name == "CreateAndShow"
-        && method.GetParameters()[1].ParameterType.FullName == "MegaCrit.Sts2.Core.HoverTips.IHoverTip");
+        && method.GetParameters()[1].ParameterType.FullName?.StartsWith("System.Collections.Generic.IEnumerable`1[[MegaCrit.Sts2.Core.HoverTips.IHoverTip") == true);
 if (harmonyType.GetMethod("GetPatchInfo")!.Invoke(null, [target]) == null)
 {
-    throw new InvalidOperationException("Harmony did not patch the single-tooltip CreateAndShow overload.");
+    throw new InvalidOperationException("Harmony did not patch the list CreateAndShow overload.");
 }
 
 Console.WriteLine("PASS: Private bindings and Harmony patch work against the installed game.");

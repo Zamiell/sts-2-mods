@@ -8,8 +8,9 @@ using MegaCrit.Sts2.Core.Runs;
 
 namespace ActTooltip;
 
+// The boss icon shows its tips through the list overload; the single-tip overload forwards to it.
 [HarmonyPatch(typeof(NHoverTipSet), nameof(NHoverTipSet.CreateAndShow),
-    [typeof(Control), typeof(IHoverTip), typeof(HoverTipAlignment)])]
+    [typeof(Control), typeof(IEnumerable<IHoverTip>), typeof(HoverTipAlignment)])]
 internal static class BossTooltipPatch
 {
     private static readonly AccessTools.FieldRef<NTopBarBossIcon, IRunState> RunState =
@@ -19,17 +20,27 @@ internal static class BossTooltipPatch
     private static readonly AccessTools.StructFieldRef<HoverTip, string> Description =
         AccessTools.StructFieldRefAccess<HoverTip, string>("<Description>k__BackingField");
 
-    private static void Prefix(Control owner, ref IHoverTip hoverTip)
+    private static void Prefix(Control owner, ref IEnumerable<IHoverTip> hoverTips)
     {
-        if (owner is not NTopBarBossIcon bossIcon || hoverTip is not HoverTip tip)
+        if (owner is not NTopBarBossIcon bossIcon)
         {
             return;
         }
 
+        // Copy so the icon's cached tip list is never modified.
+        var tips = hoverTips.ToList();
+        var index = tips.FindIndex(t => t is HoverTip);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var tip = (HoverTip)tips[index];
         var runState = RunState(bossIcon);
         var actNumber = new LocString("gameplay_ui", "ACT_NUMBER");
         actNumber.Add("actNumber", runState.CurrentActIndex + 1);
         Description(ref tip) += $"\n\n{actNumber.GetFormattedText()}: {runState.Act.Title.GetFormattedText()}";
-        hoverTip = tip;
+        tips[index] = tip;
+        hoverTips = tips;
     }
 }

@@ -82,10 +82,17 @@ namespace MegaCrit.Sts2.Core.Nodes.HoverTips
     public static class NHoverTipSet
     {
         [MethodImpl(MethodImplOptions.NoInlining)]
-        public static Core.HoverTips.IHoverTip CreateAndShow(
+        public static IEnumerable<Core.HoverTips.IHoverTip> CreateAndShow(
             Godot.Control owner,
             Core.HoverTips.IHoverTip hoverTip,
             Core.HoverTips.HoverTipAlignment alignment = Core.HoverTips.HoverTipAlignment.None)
-            => hoverTip;
+            => CreateAndShow(owner, [hoverTip], alignment);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static IEnumerable<Core.HoverTips.IHoverTip> CreateAndShow(
+            Godot.Control owner,
+            IEnumerable<Core.HoverTips.IHoverTip> hoverTips,
+            Core.HoverTips.HoverTipAlignment alignment = Core.HoverTips.HoverTipAlignment.None)
+            => hoverTips;
     }
 }
