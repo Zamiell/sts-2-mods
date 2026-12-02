@@ -28,7 +28,7 @@ dotnet build -c Release -p:GameDataDir="/path/to/game/data_sts2_platform"
 
 Replace the path with the game's data directory containing `sts2.dll`, `GodotSharp.dll`, and `0Harmony.dll`. These assemblies are supplied by the game, not this repository.
 
-`Directory.Build.props` picks default paths for the OS running the build, so for a standard Steam installation `dotnet build -c Release` works without a path override:
+The repository-root `Directory.Build.props` picks default paths for the OS running the build, so for a standard Steam installation `dotnet build -c Release` works without a path override:
 
 | Build OS | Default game location |
 | --- | --- |

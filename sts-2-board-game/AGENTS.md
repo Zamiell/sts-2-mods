@@ -12,7 +12,7 @@ date.
   (MIT) is the source of truth for cards, enemies, relics, events, maps, and
   text. Clone it to read it. It is not part of this repository.
 - **Game source:** decompiled STS2 code is in
-  `../slay-the-spire-decomp/MegaCrit/Sts2/Core`. Read the real method before
+  `../../slay-the-spire-decomp/MegaCrit/Sts2/Core`. Read the real method before
   patching it.
 - **Game install:** `/mnt/c/Program Files (x86)/Steam/steamapps/common/Slay the Spire 2`
   (WSL). Scenes are packed in the `.pck` file and are not decompiled.

@@ -1,5 +1,5 @@
 <Project>
-  <!-- Default game paths for the OS running the build. Override with -p:GameDir=... / -p:GameDataDir=... -->
+  <!-- Shared by every mod in this repository. Default game paths for the OS running the build. Override with -p:GameDir=... / -p:GameDataDir=... -->
   <PropertyGroup Condition="$([MSBuild]::IsOSPlatform('OSX'))">
     <GameDir Condition="'$(GameDir)' == ''">$(HOME)/Library/Application Support/Steam/steamapps/common/Slay the Spire 2</GameDir>
     <GameArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</GameArch>
