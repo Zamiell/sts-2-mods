@@ -48,10 +48,15 @@ internal static class RewindService
         {
             throw new InvalidDataException("The selected checkpoint belongs to a different run.");
         }
-        if (NGame.Instance!.Transition.InTransition || NRun.Instance!.GlobalUi.MapScreen.IsTraveling
-            || RunManager.Instance.ActionExecutor.CurrentlyRunningAction != null)
+        // Running combat actions are not a blocker: CurrentlyRunningAction stays set while an action waits
+        // for a player choice, and RunManager.CleanUp resets the action queue just as the game's Save & Quit does.
+        if (NGame.Instance!.Transition.InTransition)
         {
-            throw new InvalidOperationException("Wait for the current action or room transition to finish before rewinding.");
+            throw new InvalidOperationException("Wait for the screen transition to finish before rewinding.");
+        }
+        if (NRun.Instance!.GlobalUi.MapScreen.IsTraveling)
+        {
+            throw new InvalidOperationException("Wait for map travel to finish before rewinding.");
         }
         Busy = true;
         var tornDown = false;
@@ -85,7 +90,7 @@ internal static class RewindService
             else
             {
                 var head = context.Store.ReadJournal(context.Identity).Head;
-                var previousPath = head != null ? Path.Combine(context.Store.DirectoryPath, head)
+                var previousPath = head != null ? context.Store.PathFor(context.Identity, head)
                     : context.Store.List(context.Identity, (file, error) =>
                         Log.Error($"[RunCheckpoints] Cannot read older checkpoint {file}: {error}"))
                         .FirstOrDefault()?.Path;

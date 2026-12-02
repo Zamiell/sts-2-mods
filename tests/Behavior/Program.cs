@@ -89,6 +89,7 @@ try
     Assert(Log.Errors.Count == 2 && blockedStore.LastWrite == first,
         "Archive failures must be logged without failing game saves");
     CheckCatalog(Path.Combine(root, "catalog"));
+    CheckMaintenance(Path.Combine(root, "maintenance"));
     Assert(!Directory.EnumerateFiles(root, "*.tmp", SearchOption.AllDirectories).Any(),
         "Temporary checkpoint files leaked");
     Console.WriteLine("PASS: Exact bytes, sync/async writes, isolation, overlap, filtering, and failure handling.");
@@ -99,7 +100,7 @@ finally
 }
 
 static string[] Files(string directory) => Directory.Exists(directory)
-    ? Directory.GetFiles(directory, "*.save")
+    ? Directory.GetFiles(directory, "*.save", SearchOption.AllDirectories)
     : [];
 
 static string Save(string seed, int hp = 70, long start = 123) =>
@@ -141,7 +142,7 @@ static void CheckCatalog(string directory)
         throw new Exception("Changed checkpoint accepted");
     }
     catch (InvalidDataException) { }
-    var malformed = Path.Combine(directory, "broken.save");
+    var malformed = Path.Combine(store.RunDirectory(identity), "broken.save");
     File.WriteAllText(malformed, "{broken");
     var errors = 0;
     store.List(identity, (_, _) => errors++);
@@ -150,6 +151,69 @@ static void CheckCatalog(string directory)
         """{"num_reloads":9,"save_time":42,"run_time":55,"players":[{"current_hp":70,"character_id":"CHARACTER.SILENT"}],"rng":{"seed":"BRANCH"},"start_time":123}""");
     Assert(CheckpointStore.Fingerprint(Bytes(70)) == CheckpointStore.Fingerprint(reordered),
         "Time/reload counters or property ordering created a fake rewind destination");
+}
+
+static void CheckMaintenance(string directory)
+{
+    // A flat v1 archive: two runs, one checkpoint without a sidecar, one with ancestry.
+    Directory.CreateDirectory(directory);
+    byte[] Bytes(int hp, long start = 1) => Encoding.UTF8.GetBytes(Save("MIGRATE", hp, start));
+    File.WriteAllBytes(Path.Combine(directory, "20240101T000000.0000000Z-a.save"), Bytes(70));
+    File.SetLastWriteTimeUtc(Path.Combine(directory, "20240101T000000.0000000Z-a.save"), new DateTime(2024, 1, 1));
+    File.WriteAllBytes(Path.Combine(directory, "20240101T000001.0000000Z-b.save"), Bytes(60));
+    File.SetLastWriteTimeUtc(Path.Combine(directory, "20240101T000001.0000000Z-b.save"), new DateTime(2024, 1, 2));
+    File.WriteAllText(Path.Combine(directory, "20240101T000001.0000000Z-b.save.json"),
+        """{"Parent":"20240101T000000.0000000Z-a.save","Label":"Before rewind"}""");
+    File.WriteAllBytes(Path.Combine(directory, "20240101T000002.0000000Z-c.save"), Bytes(50, start: 2));
+    File.SetLastWriteTimeUtc(Path.Combine(directory, "20240101T000002.0000000Z-c.save"), new DateTime(2024, 1, 3));
+    File.WriteAllText(Path.Combine(directory, "orphan.save.json"), "{}");
+    File.WriteAllText(Path.Combine(directory, "corrupt.save"), "{broken");
+    var store = new CheckpointStore(directory);
+    var run = CheckpointStore.Identify(Bytes(70));
+    var other = CheckpointStore.Identify(Bytes(50, start: 2));
+    var errors = new List<string>();
+    store.Maintain([run], (path, _) => errors.Add(Path.GetFileName(path)));
+    Assert(errors.SequenceEqual(["corrupt.save"]), "Migration did not report exactly the corrupt file");
+    Assert(!File.Exists(Path.Combine(directory, "orphan.save.json")), "Orphan sidecar was kept");
+    Assert(Directory.GetFiles(directory, "*.save").Length == 0, "Readable checkpoints were not migrated");
+    Assert(File.Exists(Path.Combine(directory, "unreadable", "corrupt.save")), "Corrupt checkpoint was not set aside");
+    var listed = store.List(run, (_, error) => throw error);
+    Assert(listed.Count == 2 && listed[0].Label == "Before rewind" && listed[0].Parent != null && !listed[0].Unlinked,
+        "Migration lost sidecar ancestry");
+    Assert(listed[1].Unlinked && listed[1].SavedUtc == new DateTime(2024, 1, 1), "Legacy checkpoint lost order or mtime");
+    Assert(store.List(other, (_, error) => throw error).Count == 1, "Second run was not migrated separately");
+    Assert(store.Previous(listed, run, CheckpointStore.Fingerprint(Bytes(60)))?.Path == listed[1].Path,
+        "Quick rewind broke after migration");
+
+    // Listing caches fingerprints, so later listings do not need the save bytes.
+    File.WriteAllBytes(listed[1].Path, Bytes(10));
+    File.SetLastWriteTimeUtc(listed[1].Path, listed[1].SavedUtc);
+    Assert(store.List(run, (_, error) => throw error)[1].Fingerprint == listed[1].Fingerprint,
+        "Fingerprint was not cached");
+    store.SaveSummary(listed[1], new CheckpointSummary(1, "Somewhere", 10, 80, 99));
+    Assert(store.List(run, (_, error) => throw error)[1].Summary?.Location == "Somewhere", "Summary was not cached");
+    try
+    {
+        store.ReadVerified(listed[1]);
+        throw new Exception("Cached fingerprint bypassed verification");
+    }
+    catch (InvalidDataException) { }
+
+    // Pruning keeps the newest runs, the requested run, and protected runs.
+    var runs = Enumerable.Range(10, CheckpointStore.KeptRuns + 3).Select(start =>
+    {
+        var path = store.Write(Bytes(70, start));
+        File.SetLastWriteTimeUtc(path, new DateTime(2025, 1, 1).AddDays(start));
+        return CheckpointStore.Identify(Bytes(70, start));
+    }).ToArray();
+    store.WriteJournal(runs[1], store.ReadJournal(runs[1]) with { ProtectSave = true });
+    store.Maintain([run], (path, error) => throw error);
+    bool Exists(RunIdentity identity) => Directory.Exists(store.RunDirectory(identity));
+    Assert(Exists(run) && Exists(runs[1]) && !Exists(other) && !Exists(runs[0]) && !Exists(runs[2]),
+        "Pruning kept or removed the wrong runs");
+    Assert(runs[3..].All(Exists), "Pruning removed a recent run");
+    Assert(store.ReadJournal(runs[0]).Head == null && store.ReadJournal(runs[1]).Head != null,
+        "Pruning did not clean up journals correctly");
 }
 
 static void Assert(bool condition, string message)

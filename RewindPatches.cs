@@ -40,9 +40,9 @@ internal static class EndedRunProtectionPatch
         {
             return;
         }
+        var path = RewindService.SavePath(SaveManager.Instance.CurrentProfileId);
         try
         {
-            var path = RewindService.SavePath(SaveManager.Instance.CurrentProfileId);
             var store = new CheckpointStore(CheckpointStore.DirectoryForSave(path));
             var journal = store.ReadJournal(__state);
             if (journal.ProtectSave)
@@ -54,6 +54,23 @@ internal static class EndedRunProtectionPatch
         {
             Log.Error($"[RunCheckpoints] Could not clear ended-run protection: {exception}");
         }
+        var ended = __state;
+        // Pruning touches many files; keep it off the main thread.
+        Task.Run(() =>
+        {
+            foreach (var save in new[] { path, Path.Combine(Path.GetDirectoryName(path)!, "current_run_mp.save") })
+            {
+                try
+                {
+                    new CheckpointStore(CheckpointStore.DirectoryForSave(save)).Maintain([ended],
+                        (file, error) => Log.Error($"[RunCheckpoints] Archive maintenance skipped {file}: {error}"));
+                }
+                catch (Exception exception) when (CheckpointStore.IsFileError(exception))
+                {
+                    Log.Error($"[RunCheckpoints] Archive maintenance failed: {exception}");
+                }
+            }
+        });
     }
 }
 

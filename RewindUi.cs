@@ -68,14 +68,7 @@ internal static class RewindUi
         }
         try
         {
-            var context = RewindService.Context();
-            var errors = new List<string>();
-            var checkpoints = context.Store.List(context.Identity, (path, error) =>
-            {
-                Log.Error($"[RunCheckpoints] Cannot read {path}: {error}");
-                errors.Add(Path.GetFileName(path));
-            });
-            Build(context, checkpoints, quick, errors);
+            Build(RewindService.Context(), quick);
         }
         catch (Exception exception)
         {
@@ -84,8 +77,14 @@ internal static class RewindUi
         }
     }
 
-    private static void Build(RewindContext context, IReadOnlyList<CheckpointInfo> checkpoints,
-        bool quick, List<string> errors)
+    private sealed class Row(CheckpointInfo checkpoint, CheckpointSummary summary)
+    {
+        public CheckpointInfo Checkpoint { get; } = checkpoint;
+        public CheckpointSummary Summary { get; } = summary;
+        public SerializableRun? Save { get; set; }
+    }
+
+    private static void Build(RewindContext context, bool quick)
     {
         var window = new Window
         {
@@ -149,7 +148,7 @@ internal static class RewindUi
             AutowrapMode = TextServer.AutowrapMode.WordSmart
         };
         column.AddChild(notice);
-        var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart };
+        var status = new Label { AutowrapMode = TextServer.AutowrapMode.WordSmart, Text = "Loading checkpoints..." };
         column.AddChild(status);
         var shortcut = new CheckButton { Text = "Enable Ctrl+Z quick-rewind confirmation", ButtonPressed = ShortcutEnabled };
         shortcut.Toggled += enabled =>
@@ -174,34 +173,7 @@ internal static class RewindUi
         footer.AddChild(rewind);
         footer.AddChild(cancel);
         var root = tree.CreateItem();
-        var rows = new Dictionary<TreeItem, (CheckpointInfo Checkpoint, SerializableRun Save)>();
-        var lastLoaded = context.Store.ReadJournal(context.Identity).LastLoaded;
-        foreach (var checkpoint in checkpoints)
-        {
-            try
-            {
-                var save = CheckpointPresentation.Parse(context.Store.ReadVerified(checkpoint));
-                var loaded = Path.GetFileName(checkpoint.Path) == lastLoaded;
-                var location = (loaded ? "[Last loaded] " : "") + (checkpoint.Label != null ? "[Before rewind] " : "")
-                    + CheckpointPresentation.Location(save);
-                var row = tree.CreateItem(root);
-                row.SetText(0, location);
-                row.SetText(1, $"{save.Players[0].CurrentHp}/{save.Players[0].MaxHp}  /  {save.Players[0].Gold}");
-                row.SetText(2, Age(checkpoint.SavedUtc));
-                row.SetTooltipText(0, checkpoint.Path);
-                row.SetTooltipText(2, checkpoint.SavedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"));
-                if (loaded)
-                {
-                    row.SetCustomColor(0, new Color(1f, 0.85f, 0.3f));
-                }
-                rows.Add(row, (checkpoint, save));
-            }
-            catch (Exception exception)
-            {
-                Log.Error($"[RunCheckpoints] Cannot display {checkpoint.Path}: {exception}");
-                errors.Add(Path.GetFileName(checkpoint.Path));
-            }
-        }
+        var rows = new Dictionary<TreeItem, Row>();
 
         var confirming = false;
         void ResetConfirmation()
@@ -221,6 +193,8 @@ internal static class RewindUi
             {
                 try
                 {
+                    // Full deserialization only for the selected entry.
+                    selected.Save ??= CheckpointPresentation.Parse(context.Store.ReadVerified(selected.Checkpoint));
                     details.Text = CheckpointPresentation.Details(selected.Save, selected.Checkpoint);
                     rewind.Disabled = selected.Save.Players[0].CurrentHp <= 0;
                     status.Text = rewind.Disabled ? "This checkpoint contains a dead player and cannot be resumed." : "";
@@ -244,7 +218,7 @@ internal static class RewindUi
                 return;
             }
             confirming = true;
-            status.Text = $"Return to {CheckpointPresentation.Location(selected.Save)}?\n"
+            status.Text = $"Return to {selected.Summary.Location}?\n"
                 + "Unsaved combat actions will be lost. A Before rewind checkpoint will preserve your last resumable save.";
             rewind.Text = "Confirm rewind";
             cancel.Text = "Cancel";
@@ -294,6 +268,138 @@ internal static class RewindUi
                 tree.MouseFilter = Control.MouseFilterEnum.Stop;
             }
         }
+        async Task Populate()
+        {
+            // File I/O, migration, pruning, and fingerprinting run off the main thread.
+            var failures = new List<(string Path, Exception Error)>();
+            var (checkpoints, liveFingerprint) = await Task.Run(() =>
+            {
+                void Fail(string path, Exception error)
+                {
+                    lock (failures)
+                    {
+                        failures.Add((path, error));
+                    }
+                }
+                context.Store.Maintain([context.Identity], Fail);
+                return (context.Store.List(context.Identity, Fail),
+                    quick ? CheckpointStore.Fingerprint(context.LiveState) : null);
+            });
+            if (!GodotObject.IsInstanceValid(window))
+            {
+                return;
+            }
+            var errors = 0;
+            foreach (var (path, error) in failures)
+            {
+                Log.Error($"[RunCheckpoints] Cannot read {path}: {error}");
+                errors += path.EndsWith(".save", StringComparison.Ordinal) ? 1 : 0;
+            }
+            var lastLoaded = context.Store.ReadJournal(context.Identity).LastLoaded;
+            var budget = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var checkpoint in checkpoints)
+            {
+                if (budget.ElapsedMilliseconds > 8)
+                {
+                    // Uncached summaries need game deserialization; spread them across frames.
+                    await NGame.Instance!.ToSignal(NGame.Instance.GetTree(), SceneTree.SignalName.ProcessFrame);
+                    if (!GodotObject.IsInstanceValid(window))
+                    {
+                        return;
+                    }
+                    budget.Restart();
+                }
+                try
+                {
+                    var summary = checkpoint.Summary;
+                    SerializableRun? save = null;
+                    if (summary?.Version != CheckpointPresentation.SummaryVersion)
+                    {
+                        save = CheckpointPresentation.Parse(context.Store.ReadVerified(checkpoint));
+                        summary = CheckpointPresentation.Summarize(save);
+                        context.Store.SaveSummary(checkpoint, summary);
+                    }
+                    var loaded = Path.GetFileName(checkpoint.Path) == lastLoaded;
+                    var location = (loaded ? "[Last loaded] " : "") + (checkpoint.Label != null ? "[Before rewind] " : "")
+                        + summary!.Location;
+                    var row = tree.CreateItem(root);
+                    row.SetText(0, location);
+                    row.SetText(1, $"{summary.Hp}/{summary.MaxHp}  /  {summary.Gold}");
+                    row.SetText(2, Age(checkpoint.SavedUtc));
+                    row.SetTooltipText(0, checkpoint.Path);
+                    row.SetTooltipText(2, checkpoint.SavedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"));
+                    if (loaded)
+                    {
+                        row.SetCustomColor(0, new Color(1f, 0.85f, 0.3f));
+                    }
+                    rows.Add(row, new Row(checkpoint, summary) { Save = save });
+                }
+                catch (Exception exception)
+                {
+                    Log.Error($"[RunCheckpoints] Cannot display {checkpoint.Path}: {exception}");
+                    errors++;
+                }
+            }
+            status.Text = "";
+            if (RewindService.Busy || confirming)
+            {
+                return;
+            }
+            if (quick)
+            {
+                var previous = context.Store.Previous(checkpoints, context.Identity, liveFingerprint!);
+                var row = rows.FirstOrDefault(pair => pair.Value.Checkpoint == previous).Key;
+                if (row != null)
+                {
+                    row.Select(0);
+                    Select();
+                    if (!rewind.Disabled)
+                    {
+                        Confirm();
+                    }
+                }
+                else
+                {
+                    status.Text = "No earlier distinct checkpoint is available on this branch. Select any checkpoint below.";
+                }
+            }
+            else if (rows.Count > 0)
+            {
+                rows.Keys.First().Select(0);
+                Select();
+            }
+            if (rows.Count == 0)
+            {
+                status.Text = "No checkpoints for this run yet. Checkpoints appear after the game saves.";
+            }
+            if (errors > 0)
+            {
+                notice.Text += $"\nWARNING: {errors} unreadable checkpoints were skipped. See the game log.";
+            }
+            if (confirming)
+            {
+                cancel.GrabFocus();
+            }
+            else
+            {
+                tree.GrabFocus();
+            }
+        }
+        async Task Load()
+        {
+            try
+            {
+                await Populate();
+            }
+            catch (Exception exception)
+            {
+                Log.Error($"[RunCheckpoints] Cannot load checkpoints: {exception}");
+                if (GodotObject.IsInstanceValid(window))
+                {
+                    status.Text = "Cannot load checkpoints: " + exception.Message;
+                }
+            }
+        }
         rewind.Pressed += () =>
         {
             if (RewindService.Busy)
@@ -321,48 +427,11 @@ internal static class RewindUi
         };
         tree.ItemSelected += Select;
         rewind.Disabled = true;
-        if (quick)
-        {
-            var previous = context.Store.Previous(checkpoints, context.Identity, CheckpointStore.Fingerprint(context.LiveState));
-            var row = rows.FirstOrDefault(pair => pair.Value.Checkpoint == previous).Key;
-            if (row != null)
-            {
-                row.Select(0);
-                Select();
-                if (!rewind.Disabled)
-                {
-                    Confirm();
-                }
-            }
-            else
-            {
-                status.Text = "No earlier distinct checkpoint is available on this branch. Select any checkpoint below.";
-            }
-        }
-        else if (rows.Count > 0)
-        {
-            rows.Keys.First().Select(0);
-            Select();
-        }
-        if (rows.Count == 0)
-        {
-            status.Text = "No checkpoints for this run yet. Checkpoints appear after the game saves.";
-        }
-        if (errors.Count > 0)
-        {
-            notice.Text += $"\nWARNING: {errors.Count} unreadable checkpoints were skipped. See the game log.";
-        }
         var viewport = NGame.Instance.GetViewportRect().Size;
         window.PopupCentered(new Vector2I((int)Math.Min(1200, viewport.X * 0.9f),
             (int)Math.Min(780, viewport.Y * 0.9f)));
-        if (confirming)
-        {
-            cancel.GrabFocus();
-        }
-        else
-        {
-            tree.GrabFocus();
-        }
+        tree.GrabFocus();
+        TaskHelper.RunSafely(Load());
     }
 
     private static string Age(DateTime utc)

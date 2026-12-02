@@ -70,6 +70,12 @@ internal static class CheckpointPresentation
         });
     }
 
+    // Bump when Location or the summary fields change so cached sidecars are recomputed.
+    public const int SummaryVersion = 1;
+
+    public static CheckpointSummary Summarize(SerializableRun save) => new(SummaryVersion, Location(save),
+        save.Players[0].CurrentHp, save.Players[0].MaxHp, save.Players[0].Gold);
+
     public static string Details(SerializableRun save, CheckpointInfo checkpoint)
     {
         var player = save.Players[0];

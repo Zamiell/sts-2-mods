@@ -58,10 +58,16 @@ try
     await Expect<InvalidOperationException>(() => RewindService.Restore(context, target));
     Assert(NGame.Instance.MenuReturns == 0, "Multiplayer was allowed to rewind");
 
-    (context, target) = Setup("busy-action");
+    (context, target) = Setup("mid-combat-action");
+    // Actions paused for a player choice stay "running"; Save & Quit-style cleanup handles them.
     RunManager.Instance.ActionExecutor.CurrentlyRunningAction = new object();
+    await RewindService.Restore(context, target);
+    Assert(File.ReadAllBytes(RewindService.SavePath(1)).SequenceEqual(Bytes(70)), "Mid-combat action blocked rewind");
+
+    (context, target) = Setup("map-travel");
+    NRun.Instance!.GlobalUi.MapScreen.IsTraveling = true;
     await Expect<InvalidOperationException>(() => RewindService.Restore(context, target));
-    Assert(NGame.Instance.MenuReturns == 0, "Running action was interrupted");
+    Assert(NGame.Instance.MenuReturns == 0, "Map travel was interrupted");
 
     (context, target) = Setup("pending-save");
     var pending = new TaskCompletionSource();

@@ -6,7 +6,7 @@ Each checkpoint contains the exact bytes supplied to a successful local write of
 
 ## Rewind UI
 
-Open the pause menu or game-over screen and select **Rewind...**. The scrollable picker shows only the current run's checkpoints, newest first, with act/floor, room boundary, HP, gold, and save time. Selecting an entry shows its act name, character, seed, deck, and relics. The last loaded checkpoint is highlighted.
+Open the pause menu or game-over screen and select **Rewind...**. Checkpoints load in the background, so the picker opens immediately. The scrollable picker shows only the current run's checkpoints, newest first, with act/floor, room boundary, HP, gold, and save time. Selecting an entry shows its act name, character, seed, deck, and relics. The last loaded checkpoint is highlighted.
 
 Choose **Rewind here**, then **Confirm rewind**. **Cancel** or Escape backs out of confirmation; Close or Escape closes the picker. The **Rewind to previous checkpoint** button opens the confirmation directly. The picker also has an opt-in **Ctrl+Z** shortcut; it always asks for confirmation. Its preference is saved in `user://run-checkpoints/settings.json`.
 
@@ -22,11 +22,14 @@ profile1/
     current_run.save
   run-checkpoints/
     current_run/
-      <UTC timestamp>-<unique ID>.save
-      <UTC timestamp>-<unique ID>.save.json
+      <run ID>/
+        <UTC timestamp>-<unique ID>.save
+        <UTC timestamp>-<unique ID>.save.json
       state/
+      unreadable/
     current_run_mp/
-      <UTC timestamp>-<unique ID>.save
+      <run ID>/
+        <UTC timestamp>-<unique ID>.save
 ```
 
 For a modded Windows Steam profile, this is typically:
@@ -35,11 +38,13 @@ For a modded Windows Steam profile, this is typically:
 %APPDATA%/SlayTheSpire2/steam/<Steam ID>/modded/profile1/run-checkpoints/
 ```
 
-Accounts, profiles, and singleplayer/multiplayer saves remain separated. Runs are identified by their start time, seed, and character, not seed alone. The `.save.json` sidecars track checkpoint ancestry and labels; `state/` tracks the current branch and last-loaded checkpoint. Keep these alongside the saves.
+Accounts, profiles, and singleplayer/multiplayer saves remain separated. Runs are identified by their start time, seed, and character, not seed alone, and each run has its own folder, so opening the picker reads only the current run's files. The `.save.json` sidecars track checkpoint ancestry and labels, and cache the fingerprint and picker summary so listing does not deserialize every save; `state/` tracks the current branch and last-loaded checkpoint. Keep these alongside the saves.
+
+Flat archives from earlier versions are moved into per-run folders automatically, in the background, the first time the picker opens. Legacy files that cannot be parsed are moved to `unreadable/` and reported once in the game log.
 
 Checkpoints use unique names and are published only after their contents have been flushed to disk. Successful copies and archive failures are recorded in the game log. An archive I/O failure does not interrupt the original game save.
 
-Checkpoints are local only and are never automatically pruned. They survive the game deleting the current run on death or victory; remove unwanted checkpoints manually to reclaim space. Local writes from cloud synchronization can also create checkpoints.
+Checkpoints are local only. They survive the game deleting the current run on death or victory. Only the 10 most recently saved runs are kept per archive: older run folders are deleted in the background when a run ends or the picker opens. The current run and any restored run still protected from history cleanup are never pruned. Local writes from cloud synchronization can also create checkpoints.
 
 ## Restoration
 
@@ -49,7 +54,7 @@ Restoration waits for pending saves, validates the selected checkpoint, cleans u
 
 Checkpoints capture normal room boundaries, not arbitrary mid-combat states. **Before combat** restarts the fight; **After combat / rewards** resumes the saved post-combat state. Unknown map nodes are labeled as unknown rather than guessing which encounter will be regenerated.
 
-Multiplayer checkpoints are still archived, but restoring them is disabled. Active actions and room transitions must finish before restoration. Save schemas must match; keep the same game version and mods.
+Multiplayer checkpoints are still archived, but restoring them is disabled. Rewinding works mid-combat, including during animations or card choices; like Save & Quit, it discards the fight in progress. Screen transitions and map travel must finish first. Save schemas must match; keep the same game version and mods.
 
 Explicitly restored saves are protected from the game's startup cleanup of runs already in history, so a death-screen rewind can survive a restart. This protection is cleared when the run ends again. Uninstalling the mod removes the protection.
 
@@ -82,6 +87,6 @@ dotnet run --project tests/Compatibility -- \
   "dist/RunCheckpoints/RunCheckpoints.dll"
 ```
 
-Behavior checks patch a stub save backend and exercise archive integrity, branch selection, and duplicate handling. Restore checks cover backup-before-load, rollback, death-screen restoration, and safety guards with game stubs. All file-writing checks use isolated temporary directories. Compatibility checks apply all patches to the installed game's assembly without touching game saves.
+Behavior checks patch a stub save backend and exercise archive integrity, branch selection, duplicate handling, legacy migration, metadata caching, and pruning. Restore checks cover backup-before-load, rollback, death-screen and mid-combat restoration, and safety guards with game stubs. All file-writing checks use isolated temporary directories. Compatibility checks apply all patches to the installed game's assembly without touching game saves.
 
 Native UI layout, input focus, and an in-game save/restore round trip still require an in-game check.
