@@ -1,4 +1,4 @@
-# `sts-2-board-game` Agent Instructions
+# `board-game` Agent Instructions
 
 A Slay the Spire 2 mod (C#, Harmony, `net9.0`) that recreates *Slay the Spire:
 The Board Game*. The goal is to match the board game exactly, so check every

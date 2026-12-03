@@ -1,5 +1,6 @@
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Map;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Rooms;
 using MegaCrit.Sts2.Core.Saves;
 
@@ -79,9 +80,10 @@ internal static class CheckpointPresentation
     public static string Details(SerializableRun save, CheckpointInfo checkpoint)
     {
         var player = save.Players[0];
-        var deck = player.Deck.Select(card => Name("cards", card.Id?.ToString())
-            + (card.CurrentUpgradeLevel > 0 ? $" +{card.CurrentUpgradeLevel}" : ""));
-        var relics = player.Relics.Select(relic => Name("relics", relic.Id?.ToString()));
+        // Rebuild the models through the game's own loaders: some titles depend on model state
+        // (Dingy Dagger's upgrade tier, Sea Glass's character, Wuppy's HP) rather than ID.title.
+        var deck = player.Deck.Select(card => CardModel.FromSerializable(card).Title);
+        var relics = player.Relics.Select(relic => RelicModel.FromSerializable(relic).Title.GetFormattedText());
         return $"{Header(save)}\n\n{Location(save)}\nHP: {player.CurrentHp}/{player.MaxHp}    Gold: {player.Gold}"
             + $"\nSaved: {checkpoint.SavedUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
             + $"\n{checkpoint.Label}\n\nDeck ({player.Deck.Count}):\n{string.Join("\n", deck)}"
