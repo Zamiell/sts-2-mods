@@ -20,8 +20,8 @@ var original = new HoverTip("Waterfall Giant", "Fight [gold]Waterfall Giant[/gol
 
 // The game caches its tip list on the icon and passes the same list on every hover.
 var cached = new List<IHoverTip> { original };
-Check(boss, cached, original, "Act 1: Underdocks");
-Check(boss, cached, original, "Act 1: Underdocks");
+Check(boss, cached, original, Header("Act 1", "Underdocks"));
+Check(boss, cached, original, Header("Act 1", "Underdocks"));
 if (!cached[0].Equals(original))
 {
     throw new Exception("Cached tip list was modified.");
@@ -30,16 +30,16 @@ if (!cached[0].Equals(original))
 run.CurrentActIndex = 2;
 run.Act = new ActModel("Glory");
 var doubleBoss = new HoverTip("Two bosses", "Fight the first boss, then the second.");
-Check(boss, [doubleBoss], doubleBoss, "Act 3: Glory");
+Check(boss, [doubleBoss], doubleBoss, Header("Act 3", "Glory"));
 
 LocString.ActLabel = "Akt";
 run.CurrentActIndex = 1;
 run.Act = new ActModel("Localized act name");
-Check(boss, cached, original, "Akt 2: Localized act name");
+Check(boss, cached, original, Header("Akt 2", "Localized act name"));
 
 // Single-tip overload forwards to the list overload.
 var single = (HoverTip)NHoverTipSet.CreateAndShow(boss, (IHoverTip)original).Single();
-if (single.Description != original.Description + "\n\nAkt 2: Localized act name")
+if (single.Description != Header("Akt 2", "Localized act name") + "\n\n" + original.Description)
 {
     throw new Exception($"Single-tip overload not annotated: {single}");
 }
@@ -71,10 +71,12 @@ if (NHoverTipSet.CreateAndShow(boss, new List<IHoverTip>()).Any())
 
 Console.WriteLine("PASS: Boss descriptions, cached lists, repeat hovers, act changes, localization, and unrelated tooltips.");
 
-static void Check(NTopBarBossIcon owner, List<IHoverTip> tips, HoverTip original, string suffix)
+static string Header(string act, string name) => $"[b][gold]{act}:[/gold][/b] [blue]{name}[/blue]";
+
+static void Check(NTopBarBossIcon owner, List<IHoverTip> tips, HoverTip original, string header)
 {
     var result = (HoverTip)NHoverTipSet.CreateAndShow(owner, tips).Single();
-    if (result.Description != original.Description + "\n\n" + suffix
+    if (result.Description != header + "\n\n" + original.Description
         || result.Title != original.Title
         || result.Id != original.Id
         || result.IsSmart != original.IsSmart)

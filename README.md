@@ -1,6 +1,6 @@
 # Slay the Spire 2 mods
 
-Each directory is a separate mod with its own README, build, and `install.sh`.
+Each directory is a separate mod with its own README, build, and `install.sh`. Run `./install.sh` at the root to install all of them.
 
 | Mod | Directory |
 | --- | --- |

@@ -39,7 +39,9 @@ internal static class BossTooltipPatch
         var runState = RunState(bossIcon);
         var actNumber = new LocString("gameplay_ui", "ACT_NUMBER");
         actNumber.Add("actNumber", runState.CurrentActIndex + 1);
-        Description(ref tip) += $"\n\n{actNumber.GetFormattedText()}: {runState.Act.Title.GetFormattedText()}";
+        // Same header style the game uses elsewhere (e.g. achievements, ascension panel).
+        var header = $"[b][gold]{actNumber.GetFormattedText()}:[/gold][/b] [blue]{runState.Act.Title.GetFormattedText()}[/blue]";
+        Description(ref tip) = $"{header}\n\n{tip.Description}";
         tips[index] = tip;
         hoverTips = tips;
     }

@@ -1,14 +1,16 @@
 # Act Tooltip
 
-A Slay the Spire 2 mod that appends the current act number and name to the boss tooltip at the top of the screen:
+A Slay the Spire 2 mod that prepends the current act number and name to the boss tooltip at the top of the screen:
 
 ```text
 Waterfall Giant
+Act 1: Underdocks
+
 At the end of the act, you will
 fight Waterfall Giant.
-
-Act 1: Underdocks
 ```
+
+The act label is bold gold and the act name is blue, matching the game's own text colors.
 
 Preserves the original boss text, including double-boss tooltips. The act label and name use the game's current language and update as you progress. Other tooltips are unchanged.
 
