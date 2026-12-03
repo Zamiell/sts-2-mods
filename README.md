@@ -6,6 +6,7 @@ Each directory is a separate mod with its own README, build, and `install.sh`.
 | --- | --- |
 | Act Tooltip | [`sts-2-act-tooltip`](sts-2-act-tooltip) |
 | Board Game | [`sts-2-board-game`](sts-2-board-game) |
+| Byrd Swoop Counter | [`sts-2-byrd-swoop-counter`](sts-2-byrd-swoop-counter) |
 | Hover Details | [`sts-2-hover-details`](sts-2-hover-details) |
 | Ctrl+C | [`sts-2-ctrl-c`](sts-2-ctrl-c) |
 | No Confirm | [`sts-2-no-confirm`](sts-2-no-confirm) |
