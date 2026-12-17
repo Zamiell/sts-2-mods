@@ -122,6 +122,8 @@ internal static class UndoService
         var viewport = game.GetViewport();
         var prefs = SaveManager.Instance.PrefsSave;
         var fastMode = prefs.FastMode;
+        // Instant mode makes the transition hide itself in FadeOut and FadeIn, and nothing in the game shows it again.
+        var transitionVisible = game.Transition.Visible;
         var cover = UndoButton.ShowCover();
         viewport.GuiDisableInput = true;
         prefs.FastMode = FastModeType.Instant;
@@ -148,8 +150,14 @@ internal static class UndoService
         }
         finally
         {
+            // If even the fallback failed, the fade out was never matched, which would leave the game mid-transition.
+            if (game.Transition.InTransition)
+            {
+                await game.Transition.FadeIn();
+            }
             Engine.TimeScale = 1;
             prefs.FastMode = fastMode;
+            game.Transition.Visible = transitionVisible;
             SetVolume(SaveManager.Instance.SettingsSave.VolumeMaster);
             viewport.GuiDisableInput = false;
             cover.QueueFree();
